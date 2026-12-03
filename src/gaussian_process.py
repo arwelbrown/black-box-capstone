@@ -4,6 +4,8 @@ from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
 from sklearn.preprocessing import StandardScaler
 
+import config
+
 
 def fit_gp(X, y, seed: int, length_scale=1.0, noise_level=1e-5, nu=2.5):
     scaler = StandardScaler()
@@ -26,14 +28,14 @@ def fit_gp(X, y, seed: int, length_scale=1.0, noise_level=1e-5, nu=2.5):
     return model, scaler
 
 
-def expected_improvement(X_candidates, model, scaler, y_best):
+def expected_improvement(X_candidates, model, scaler, y_best, xi=config.EI_XI):
     X_scaled = scaler.transform(X_candidates)
 
     mean, std = model.predict(X_scaled, return_std=True)
 
     std = np.maximum(std, 1e-12)
 
-    improvement = y_best - mean
+    improvement = y_best - mean - xi
 
     z = improvement / std
 

@@ -3,11 +3,13 @@ import torch
 from sklearn.preprocessing import StandardScaler
 from torch import nn, optim
 
+import config
+
 from neural_network.neural_network import CNN_HIDDEN_SIZE, CNNModel
 
-CNN_LEARNING_RATE = 0.001
-CNN_WEIGHT_DECAY = 0.001
-CNN_EPOCHS = 500
+CNN_LEARNING_RATE = config.CNN_LEARNING_RATE
+CNN_WEIGHT_DECAY = config.CNN_WEIGHT_DECAY
+CNN_EPOCHS = config.CNN_EPOCHS
 
 
 def fit_cnn_surrogate(

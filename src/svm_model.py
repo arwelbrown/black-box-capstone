@@ -3,7 +3,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-PROMISING_FRACTION = 0.30
+import config
+
+PROMISING_FRACTION = config.PROMISING_FRACTION
 
 
 def fit_svm_classifier(X, y, seed: int, C=1.0, gamma="scale"):

@@ -5,16 +5,17 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
+import config
 import gaussian_process
 import svm_model
 from neural_network import prediction, training
 from neural_network.neural_network import CNN_HIDDEN_SIZE
 
-_TUNING_FOLDS = 4
-_GP_TUNING_TRIALS = 12
-_SVM_TUNING_TRIALS = 12
-_CNN_TUNING_TRIALS = 4
-_CNN_TUNING_EPOCHS = 150
+_TUNING_FOLDS = config.TUNING_FOLDS
+_GP_TUNING_TRIALS = config.GP_TUNING_TRIALS
+_SVM_TUNING_TRIALS = config.SVM_TUNING_TRIALS
+_CNN_TUNING_TRIALS = config.CNN_TUNING_TRIALS
+_CNN_TUNING_EPOCHS = config.CNN_TUNING_EPOCHS
 
 _GP_SPACE = [
     (length_scale, noise, nu)

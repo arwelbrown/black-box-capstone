@@ -1,8 +1,10 @@
 import numpy as np
 import torch
 
-_GRADIENT_STEPS = 30
-_GRADIENT_STEP_SIZE = 0.03
+import config
+
+_GRADIENT_STEPS = config.GRADIENT_STEPS
+_GRADIENT_STEP_SIZE = config.GRADIENT_STEP_SIZE
 
 
 def _cnn_input_gradient(cnn_result, X):

@@ -3,6 +3,7 @@ import pandas as pd
 from scipy.spatial import cKDTree
 
 import acquisition
+import config
 import data
 import gaussian_process
 import linear_regression
@@ -10,17 +11,17 @@ import svm_model
 import tuning
 from neural_network import input_gradients, prediction, training
 
-_GRADIENT_FRACTION = 0.30
-_N_CANDIDATES = 100000
-_SEED = 42
-_TUNING_SEED = 2026
+_GRADIENT_FRACTION = config.GRADIENT_FRACTION
+_N_CANDIDATES = config.N_CANDIDATES
+_SEED = config.SEED
+_TUNING_SEED = config.TUNING_SEED
 
-_MAXIMISE = False
+_MAXIMISE = config.MAXIMISE
 
-_WEIGHT_EI = 0.50
-_WEIGHT_SVM = 0.20
-_WEIGHT_LINEAR = 0.05
-_WEIGHT_CNN = 0.25
+_WEIGHT_EI = config.WEIGHT_EI
+_WEIGHT_SVM = config.WEIGHT_SVM
+_WEIGHT_LINEAR = config.WEIGHT_LINEAR
+_WEIGHT_CNN = config.WEIGHT_CNN
 
 
 def format_query(x):
@@ -179,6 +180,13 @@ for i in range(1, 9):
 
         print(f"Number of observations: {len(y)}")
 
+        if len(y) < config.EXPECTED_OBSERVATIONS:
+            print(
+                f"WARNING: Expected at least "
+                f"{config.EXPECTED_OBSERVATIONS} observations, "
+                f"but found {len(y)}."
+            )
+
         # Identify current best observation.
         if _MAXIMISE:
             best_idx = np.argmax(y)
@@ -244,7 +252,7 @@ if query_results:
     results_df = pd.DataFrame(query_results)
 
     print("\n" + "=" * 50)
-    print("QUERY SUMMARY")
+    print(f"ROUND {config.ROUND} QUERY SUMMARY")
     print("=" * 50)
 
     print(

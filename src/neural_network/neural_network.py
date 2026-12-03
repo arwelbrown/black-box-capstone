@@ -1,7 +1,9 @@
 from torch import nn
 
-_CNN_CHANNELS = (16, 32)
-CNN_HIDDEN_SIZE = 16
+import config
+
+_CNN_CHANNELS = config.CNN_CHANNELS
+CNN_HIDDEN_SIZE = config.CNN_HIDDEN_SIZE
 
 
 class CNNModel(nn.Module):
