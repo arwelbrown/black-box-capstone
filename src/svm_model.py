@@ -3,11 +3,11 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-_PROMISING_FRACTION = 0.30
+PROMISING_FRACTION = 0.30
 
 
-def fit_svm_classifier(X, y, seed: int):
-    threshold = np.quantile(y, _PROMISING_FRACTION)
+def fit_svm_classifier(X, y, seed: int, C=1.0, gamma="scale"):
+    threshold = np.quantile(y, PROMISING_FRACTION)
 
     labels = (y <= threshold).astype(int)
 
@@ -22,8 +22,8 @@ def fit_svm_classifier(X, y, seed: int):
         StandardScaler(),
         SVC(
             kernel="rbf",
-            C=1.0,
-            gamma="scale",
+            C=C,
+            gamma=gamma,
             class_weight="balanced",
             probability=use_probability,
             random_state=seed,

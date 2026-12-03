@@ -3,14 +3,22 @@ import torch
 from sklearn.preprocessing import StandardScaler
 from torch import nn, optim
 
-from neural_network import CNNModel
+from neural_network.neural_network import CNN_HIDDEN_SIZE, CNNModel
 
-_CNN_LEARNING_RATE = 0.001
-_CNN_WEIGHT_DECAY = 0.001
-_CNN_EPOCHS = 500
+CNN_LEARNING_RATE = 0.001
+CNN_WEIGHT_DECAY = 0.001
+CNN_EPOCHS = 500
 
 
-def fit_cnn_surrogate(X, y, seed: int):
+def fit_cnn_surrogate(
+    X,
+    y,
+    seed: int,
+    epochs=CNN_EPOCHS,
+    learning_rate=CNN_LEARNING_RATE,
+    weight_decay=CNN_WEIGHT_DECAY,
+    hidden_size=CNN_HIDDEN_SIZE,
+):
     if len(y) < max(8, X.shape[1] + 2):
         return None, None
 
@@ -36,11 +44,11 @@ def fit_cnn_surrogate(X, y, seed: int):
     y_tensor = torch.tensor(y_scaled, dtype=torch.float32)
 
     # Build CNN.
-    model = CNNModel(input_dimension=X.shape[1])
+    model = CNNModel(input_dimension=X.shape[1], hidden_size=hidden_size)
 
     # Adam optimiser with L2 regularisation.
     optimiser = optim.Adam(
-        model.parameters(), lr=_CNN_LEARNING_RATE, weight_decay=_CNN_WEIGHT_DECAY
+        model.parameters(), lr=learning_rate, weight_decay=weight_decay
     )
 
     loss_function = nn.MSELoss()
@@ -48,7 +56,7 @@ def fit_cnn_surrogate(X, y, seed: int):
     # Training loop.
     model.train()
 
-    for epoch in range(_CNN_EPOCHS):
+    for epoch in range(epochs):
         optimiser.zero_grad()
 
         predictions = model(X_tensor)

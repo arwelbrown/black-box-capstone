@@ -5,15 +5,17 @@ from sklearn.gaussian_process.kernels import ConstantKernel, Matern, WhiteKernel
 from sklearn.preprocessing import StandardScaler
 
 
-def fit_gp(X, y, seed: int):
+def fit_gp(X, y, seed: int, length_scale=1.0, noise_level=1e-5, nu=2.5):
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X)
 
     dimension = X.shape[1]
 
     kernel = ConstantKernel(1.0, constant_value_bounds="fixed") * Matern(
-        length_scale=np.ones(dimension), length_scale_bounds="fixed", nu=2.5
-    ) + WhiteKernel(noise_level=1e-5, noise_level_bounds="fixed")
+        length_scale=np.full(dimension, length_scale),
+        length_scale_bounds="fixed",
+        nu=nu,
+    ) + WhiteKernel(noise_level=noise_level, noise_level_bounds="fixed")
 
     model = GaussianProcessRegressor(
         kernel=kernel, normalize_y=True, optimizer=None, random_state=seed

@@ -1,12 +1,11 @@
 from torch import nn
 
 _CNN_CHANNELS = (16, 32)
-_CNN_HIDDEN_SIZE = 16
+CNN_HIDDEN_SIZE = 16
 
 
 class CNNModel(nn.Module):
-    def __init__(self, input_dimension):
-
+    def __init__(self, input_dimension, hidden_size=CNN_HIDDEN_SIZE):
         super().__init__()
 
         # Convolutional feature extraction.
@@ -30,9 +29,9 @@ class CNNModel(nn.Module):
         # Fully connected regression head.
         self.regression_head = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(_CNN_CHANNELS[1], _CNN_HIDDEN_SIZE),
+            nn.Linear(_CNN_CHANNELS[1], hidden_size),
             nn.ReLU(),
-            nn.Linear(_CNN_HIDDEN_SIZE, 1),
+            nn.Linear(hidden_size, 1),
         )
 
     def forward(self, x):

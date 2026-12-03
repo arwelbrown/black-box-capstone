@@ -3,8 +3,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-_DATA_DIR = Path("../../initial_data")
-_HISTORY_DIR = Path("../../history")
+_ROOT = Path(__file__).resolve().parent.parent
+_DATA_DIR = _ROOT / "initial_data"
+_HISTORY_DIR = _ROOT / "history"
 
 
 def _load_function(function_id):
