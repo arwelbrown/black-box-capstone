@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
@@ -16,8 +18,6 @@ _N_CANDIDATES = config.N_CANDIDATES
 _SEED = config.SEED
 _TUNING_SEED = config.TUNING_SEED
 
-_MAXIMISE = config.MAXIMISE
-
 _WEIGHT_EI = config.WEIGHT_EI
 _WEIGHT_SVM = config.WEIGHT_SVM
 _WEIGHT_LINEAR = config.WEIGHT_LINEAR
@@ -26,6 +26,66 @@ _WEIGHT_CNN = config.WEIGHT_CNN
 
 def format_query(x):
     return "-".join(f"{value:.6f}" for value in x)
+
+
+def check_direction(function_id, maximise):
+    """Flag functions whose queries are not beating the initial data.
+
+    This cannot say which direction is correct (queries are chosen to move in
+    the assumed direction, so their trend is circular). It only reports whether
+    the current assumption has paid off, and what the opposite one would say.
+    """
+    y_initial, y_history = data.outputs_by_source(function_id)
+
+    if len(y_history) == 0:
+        return
+
+    sign = -1.0 if maximise else 1.0
+    initial_best = np.min(sign * y_initial)
+    beaten = int(np.sum(sign * y_history < initial_best - 1e-12))
+    word = "maximise" if maximise else "minimise"
+    other_all = np.concatenate([y_initial, y_history])
+    other_best = np.min(other_all) if maximise else np.max(other_all)
+
+    print(
+        f"Direction check ({word}): {beaten}/{len(y_history)} history queries "
+        f"beat the best initial value {sign * initial_best:.4g}."
+    )
+
+    if beaten == 0 and len(y_history) >= 5:
+        print(
+            f"  WARNING: no improvement over the initial data. Either "
+            f"'{word}' is the wrong direction for this function or it is hard. "
+            f"Opposite direction would give a best of {other_best:.4g}. "
+            f"Confirm against the task definition and set "
+            f"config.MAXIMISE_BY_FUNCTION if needed."
+        )
+
+
+def describe_choice(e):
+    """One-line plain-English reading of why the query was chosen."""
+    drivers = sorted(
+        (k for k in ("ei", "linear", "svm", "cnn") if e.get(f"{k}_weight", 0) > 0),
+        key=lambda k: e[f"{k}_contribution"],
+        reverse=True,
+    )
+
+    labels = {
+        "ei": "GP expected improvement",
+        "linear": "linear trend",
+        "svm": "SVM promising-region",
+        "cnn": "CNN prediction",
+    }
+
+    # Exploring = far from any past query; exploiting = close to known data.
+    mode = "exploratory" if e["nearest_observation_distance"] > 0.15 else "exploitative"
+
+    return (
+        f"{mode} (nearest past query {e['nearest_observation_distance']:.3f} away); "
+        f"main drivers: {labels[drivers[0]]}, {labels[drivers[1]]}; "
+        f"GP expects {e['gp_pred_mean']:.4g} ± {e['gp_pred_std']:.2g} "
+        f"vs best so far {e['best_observed']:.4g}"
+    )
 
 
 def propose_next(
@@ -154,6 +214,30 @@ def propose_next(
     )
 
     best_idx = int(np.argmax(score))
+    chosen = candidates[best_idx : best_idx + 1]
+
+    # Explain the choice: what each model said about the chosen point and
+    # how much each contributed to the final score.
+    gp_mean, gp_std = gaussian_process.predict_with_uncertainty(chosen, gp, gp_scaler)
+    nearest_distance = float(tree.query(chosen, k=1)[0][0])
+
+    names = ["ei", "linear", "svm", "cnn"]
+    scores = [ei_score, linear_score, svm_score, cnn_score]
+
+    explanation = {
+        "gp_pred_mean": float(gp_mean[0] * (-1 if maximise else 1)),
+        "gp_pred_std": float(gp_std[0]),
+        "best_observed": float(y_best * (-1 if maximise else 1)),
+        "nearest_observation_distance": nearest_distance,
+        "candidates_scored": int(len(candidates)),
+    }
+
+    for name, weight, component in zip(names, weights, scores):
+        explanation[f"{name}_weight"] = float(weight)
+        explanation[f"{name}_score"] = float(component[best_idx])
+        explanation[f"{name}_contribution"] = float(weight * component[best_idx])
+
+    explanation["reading"] = describe_choice(explanation)
 
     return (
         candidates[best_idx],
@@ -161,6 +245,7 @@ def propose_next(
         svm_result,
         cnn_result,
         tune,
+        explanation,
     )
 
 
@@ -187,8 +272,14 @@ for i in range(1, 9):
                 f"but found {len(y)}."
             )
 
+        maximise = config.is_maximised(i)
+
+        print(f"Objective: {'maximise' if maximise else 'minimise'}")
+
+        check_direction(i, maximise)
+
         # Identify current best observation.
-        if _MAXIMISE:
+        if maximise:
             best_idx = np.argmax(y)
 
         else:
@@ -200,8 +291,8 @@ for i in range(1, 9):
         print(f"Current best output: {best_y:.6f}")
 
         # Generate next query.
-        x_next, score, svm_result, cnn_result, tune = propose_next(
-            X, y, maximise=_MAXIMISE, n_candidates=_N_CANDIDATES, seed=_SEED + i
+        x_next, score, svm_result, cnn_result, tune, why = propose_next(
+            X, y, maximise=maximise, n_candidates=_N_CANDIDATES, seed=_SEED + i
         )
 
         query = format_query(x_next)
@@ -223,6 +314,16 @@ for i in range(1, 9):
         print(f"  CNN (learning rate, weight decay, hidden size): {tune['cnn']}")
         print(f"  Cross-validation scores: {tune['cv_scores']}")
 
+        print("\nWhy this query:")
+        print(f"  {why['reading']}")
+
+        for name in ("ei", "linear", "svm", "cnn"):
+            print(
+                f"  {name:>6}: weight {why[name + '_weight']:.2f} x "
+                f"score {why[name + '_score']:.3f} = "
+                f"{why[name + '_contribution']:.3f}"
+            )
+
         print("SVM:", "Fitted" if svm_result is not None else "Unavailable")
 
         print("PyTorch CNN:", "Fitted" if cnn_result[0] is not None else "Unavailable")
@@ -238,6 +339,7 @@ for i in range(1, 9):
                 "svm_hyperparameters": str(tune["svm"]),
                 "cnn_hyperparameters": str(tune["cnn"]),
                 "cv_scores": str(tune["cv_scores"]),
+                **why,
             }
         )
 
@@ -260,6 +362,13 @@ if query_results:
             index=False
         )
     )
+
+    # Persist the full rationale so each round's choices can be audited later.
+    results_dir = Path(__file__).resolve().parent.parent / "results"
+    results_dir.mkdir(exist_ok=True)
+    out_path = results_dir / f"round_{config.ROUND}_queries.csv"
+    results_df.to_csv(out_path, index=False)
+    print(f"\nRationale saved to {out_path}")
 
 else:
     print("No queries were successfully generated.")

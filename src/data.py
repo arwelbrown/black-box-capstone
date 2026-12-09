@@ -53,6 +53,18 @@ def _load_history(function_id):
     X = df[x_columns].to_numpy(dtype=float)
     y = df["y"].to_numpy(dtype=float)
 
+    # A blank y means a query was submitted but its result was never
+    # recorded. Name the rows instead of failing with a generic error.
+    pending = np.flatnonzero(np.isnan(y))
+
+    if len(pending) > 0:
+        iterations = df.loc[pending, "iteration"].tolist() if "iteration" in df else pending.tolist()
+
+        raise ValueError(
+            f"{path.name}: output missing for iteration(s) {iterations}. "
+            "Record the returned values before generating the next round."
+        )
+
     if not np.all(np.isfinite(X)) or not np.all(np.isfinite(y)):
         raise ValueError("Non-finite history values.")
 
@@ -89,3 +101,12 @@ def load_all_data(function_id):
     y = grouped["_y"].to_numpy(dtype=float)
 
     return X, y
+
+
+def outputs_by_source(function_id):
+    """Return (initial outputs, history outputs) separately, for diagnostics."""
+    _, y_initial = _load_function(function_id)
+
+    _, y_history = _load_history(function_id)
+
+    return y_initial, (y_history if y_history is not None else np.array([]))

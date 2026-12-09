@@ -42,3 +42,10 @@ def expected_improvement(X_candidates, model, scaler, y_best, xi=config.EI_XI):
     ei = improvement * norm.cdf(z) + std * norm.pdf(z)
 
     return np.maximum(ei, 0.0)
+
+
+def predict_with_uncertainty(X_points, model, scaler):
+    """GP posterior mean and standard deviation (in the minimisation frame)."""
+    mean, std = model.predict(scaler.transform(X_points), return_std=True)
+
+    return mean, std

@@ -1,4 +1,5 @@
 import numpy as np
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
@@ -20,17 +21,21 @@ def fit_svm_classifier(X, y, seed: int, C=1.0, gamma="scale"):
 
     use_probability = class_counts.min() >= 5
 
-    model = make_pipeline(
-        StandardScaler(),
-        SVC(
-            kernel="rbf",
-            C=C,
-            gamma=gamma,
-            class_weight="balanced",
-            probability=use_probability,
-            random_state=seed,
-        ),
+    svc = SVC(
+        kernel="rbf",
+        C=C,
+        gamma=gamma,
+        class_weight="balanced",
+        random_state=seed,
     )
+
+    if use_probability:
+        # Replaces the deprecated SVC(probability=True). ensemble=False fits one
+        # SVC on all data and calibrates its scores with cross-validated
+        # sigmoid (Platt) scaling; each class has >= 5 samples, so cv=5 is valid.
+        svc = CalibratedClassifierCV(svc, method="sigmoid", cv=5, ensemble=False)
+
+    model = make_pipeline(StandardScaler(), svc)
 
     model.fit(X, labels)
 
@@ -44,9 +49,7 @@ def svm_promising_score(svm_result, candidates):
     model, use_probability = svm_result
 
     if use_probability:
-        classes = model.named_steps["svc"].classes_
-
-        positive_column = int(np.flatnonzero(classes == 1)[0])
+        positive_column = int(np.flatnonzero(model.classes_ == 1)[0])
 
         return model.predict_proba(candidates)[:, positive_column]
 

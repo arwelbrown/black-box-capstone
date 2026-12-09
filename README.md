@@ -2,101 +2,121 @@
 
 ## 1. Project Overview
 
-│black-box-capstone
-|
-├── initial_data/
-│   ├── function_1/
-│   ├── function_1/
-│   └── etc.
-│
-├── notebooks/
-│   └── bbo.ipynb
-│
+This project explores **black-box optimisation (BBO)**: the objective functions are unknown and can only be probed by submitting queries. Each query is an input vector and returns an observed objective value, so a model must learn about the function without seeing its internal structure.
+
+The goal is to find high-performing inputs with as few evaluations as possible. This mirrors real problems where evaluations are expensive, such as hyperparameter tuning, experimental design and engineering optimisation.
+
+Eight unknown functions are optimised, with 2 to 8 input dimensions. One query per function is submitted each round, and the project is currently at **round 10**.
+
+### Repository layout
+
+```text
+black-box-capstone/
+├── initial_data/function_1 … function_8/   # initial_inputs.npy, initial_outputs.npy
+├── history/function_N_history.csv          # one row per submitted query (iteration, x…, y)
+├── results/round_N_queries.csv             # per-round queries plus the rationale for each
+├── notebooks/bbo.ipynb
 ├── src/
-│   ├── gaussian_process.py
-│   ├── neural_network.py
-│   ├── svm_model.py
-│   ├── acquisition.py
-│   └── optimisation.py
-│
-├── history/
-│   ├── function_1_history.csv 
-│   ├── function_2_history.csv 
-│   ├── function_3_history.csv
-│   └── etc.
-│
-├── results/
-│
-├── requirements.txt
-└── README.md
-
-This project explores **black-box optimisation (BBO)**, where the objective function is unknown and must be optimised through queries. Each query provides an input configuration and returns an observed objective value, allowing a model to learn about the function without knowing its internal structure.
-
-The goal is to identify high-performing input configurations while minimising the number of evaluations required. This reflects real-world machine learning problems where evaluations can be expensive, including hyperparameter tuning, experimental design, engineering optimisation, and scientific experimentation.
-
-Through this project, I aim to develop practical skills in surrogate modelling, and data-driven optimisation.
+│   ├── main.py             # entry point: builds one query per function
+│   ├── config.py           # all per-round knobs (round, seeds, weights, budgets)
+│   ├── data.py             # loads/validates initial + history data
+│   ├── tuning.py           # cross-validated hyperparameter search
+│   ├── gaussian_process.py # GP surrogate, expected improvement, posterior mean/std
+│   ├── svm_model.py        # "promising region" SVM classifier
+│   ├── linear_regression.py
+│   ├── acquisition.py      # min-max scaling of component scores
+│   └── neural_network/     # CNN surrogate, prediction, gradient-guided candidates
+├── test.py                 # earlier single-file version of the pipeline
+└── pyproject.toml          # dependencies (Python >= 3.14, managed with uv)
+```
 
 ## 2. Inputs and Outputs
 
-The optimisation functions accept numerical input vectors whose values are constrained to the interval [0, 1]. Each vector represents a candidate configuration, with the number of dimensions depending on the function being evaluated.
-
-For example, a query containing four dimensions could be formatted as:
+Inputs are vectors with every value in [0, 1]; the dimension depends on the function. A four-dimensional query is formatted as:
 
 ```text
 0.125000-0.450000-0.780000-0.230000
 ```
 
-The query is submitted to the black-box evaluator, which returns an objective value representing the quality of that configuration. The value is used to update the dataset and guide subsequent query selection.
+The evaluator returns one objective value. Initial observations come from the NumPy files; every submitted query and its result are appended to the matching history CSV. `data.py` validates ranges and finiteness, and averages repeated observations at identical inputs.
 
-The project loads initial observations from NumPy files and incorporates previous evaluations from CSV history files. Each observation consists of an input vector and its corresponding objective value.
+**Workflow for each round**
+
+1. Record the previous round's returned `y` values in the history files. A blank `y` stops the run with an error naming the file and iteration.
+2. Update `ROUND` in `src/config.py`.
+3. Run `cd src && python main.py`.
+4. Submit the printed queries and add them to the history files with a blank `y`.
 
 ## 3. Challenge Objectives
 
-The primary objective is to find the best possible solution using a limited query budget. The challenge includes multiple unknown objective functions, and their mathematical structures are not assumed to be available.
+The aim is the best possible result within a limited query budget, with no assumptions about the functions' structure. Minimisation versus maximisation is a single global setting (`MAXIMISE` in `config.py`, currently `False`, so lower is better).
 
-The implementation supports both minimisation and maximisation through a configuration setting. The current default is minimisation, meaning lower objective values are preferred.
-
-Key constraints include:
-
-- A limited number of queries to evaluate the unknown functions.
-- Unknown relationships between input dimensions and objective values.
-- Potentially high-dimensional search spaces.
-- The need to balance exploration of unfamiliar regions with exploitation of promising areas.
-
-The central challenge is to make each query informative and improve the best observed result as efficiently as possible.
+The central tension is exploring unfamiliar regions versus exploiting promising ones, with very few observations relative to the dimensionality.
 
 ## 4. Technical Approach
 
-My approach has evolved across three query submissions so far, progressing towards a more informed and structured query-selection strategy.
+The strategy has evolved over ten rounds.
 
-### Stage 1: Establishing a baseline
+- **Stage 1, baseline:** understand the data, the query format and the objective; establish a working evaluation loop.
+- **Stage 2, surrogate modelling:** a Gaussian Process (Matérn kernel) with expected improvement (EI), plus linear and logistic regression as trend signals.
+- **Stage 3, SVM:** logistic regression replaced by an RBF-kernel SVM that classifies the best 30% of observations as "promising".
+- **Stage 4 (current), CNN surrogate, tuning and transparency:**
+  - A small 1-D CNN regressor is trained on the observations. It scores candidates directly and also generates **gradient-guided candidates**: steps down the CNN's input gradient from the best observed points.
+  - Hyperparameters for the GP, SVM and CNN are chosen by **cross-validation** each round and then refitted on all data.
+  - Each query now comes with an explanation (see section 5).
 
-The initial stage focused on understanding the available data, the query format, and the optimisation objective. The priority was to establish a working process for evaluating candidate inputs and identifying the best observed result.
+### Current acquisition function
 
-### Stage 2: Introducing surrogate modelling
+Each round scores 100,000 candidates, 70% uniform random and 30% gradient-guided, after removing any already evaluated. The scores are min-max normalised and blended:
 
-The second stage developed a more model-driven strategy using Gaussian Process (GP) regression and expected improvement. The GP estimates the unknown objective function and its predictive uncertainty.
+| Signal | Weight | Role |
+| --- | --- | --- |
+| GP expected improvement | 0.50 | uncertainty-aware improvement over the best result |
+| CNN predicted objective | 0.25 | nonlinear trend; weight is dropped and the rest renormalised if the CNN cannot be fitted |
+| SVM promising-region probability | 0.20 | membership of the top 30% of observations |
+| Linear regression | 0.05 | global trend |
 
-Expected improvement helps balance exploration and exploitation by considering both the potential to improve on the current best result and uncertainty about a candidate. Linear regression and logistic regression were also incorporated to provide additional information about trends and promising regions.
+The SVM probabilities come from `CalibratedClassifierCV(SVC, ensemble=False)` (replacing the deprecated `SVC(probability=True)`), falling back to a sigmoid of the decision function when a class has fewer than 5 samples. The weights, the 30% threshold and the tuning grids are experimental choices, not tuned optima.
 
-### Stage 3: Incorporating Support Vector Machines
+## 5. Interpretability
 
-In the third stage I replaced the logistic regression with a Support Vector Machine classifier using an RBF kernel. The classifier labels the best-performing 30% of observations as promising and learns to distinguish these from the remaining observations.
+For every query `main.py` prints, and saves to `results/round_N_queries.csv`:
 
-The current acquisition function combines three signals:
+- each model's weight, its score at the chosen point and its contribution to the total;
+- the GP's predicted value and uncertainty at the point, next to the best observed value;
+- the distance to the nearest past query, with an exploratory or exploitative label (threshold 0.15, hand-picked);
+- the selected hyperparameters and cross-validation scores;
+- a one-line plain-English summary.
 
-- **65% GP expected improvement:** prioritises candidates with potential objective improvement.
-- **25% SVM score:** favours candidates classified as belonging to promising regions.
-- **10% linear regression score:** provides a secondary estimate of objective trends.
+All randomness is seeded from `config.py`. The CNN uses PyTorch and may not be bit-for-bit reproducible across machines.
 
-The scores are normalised before being combined. Historical observations are reused when fitting the models, and previously evaluated or near-duplicate candidates are filtered out.
+## 6. Progress So Far
 
-This approach aims to use the GP for uncertainty-aware optimisation while allowing the SVM to identify nonlinear promising regions. The weights and classification threshold remain experimental choices rather than guaranteed optimal settings.
+Best observed value per function (minimisation), including initial data and history through round 9. Round 10 queries are submitted and awaiting results.
 
-## 5. Evaluation and Future Development
+| Function | Dim | Initial best | Best after round 9 |
+| --- | --- | --- | --- |
+| 1 | 2 | -0.0036 | -0.0036 (no improvement) |
+| 2 | 2 | -0.0656 | -0.0999 |
+| 3 | 3 | -0.3989 | -0.4554 |
+| 4 | 4 | -32.63 | -55.83 |
+| 5 | 4 | 0.1129 | 0.1129 (no improvement) |
+| 6 | 5 | -2.571 | -3.424 |
+| 7 | 6 | 0.0027 | 0.0003 |
+| 8 | 8 | 5.592 | 3.928 |
 
-The main success criteria are the quality of the best solution found and the number of queries required to achieve it.
+## 7. Known Issues and Assumptions
 
-Future development will focus on comparing the SVM-assisted strategy against the earlier GP-based approach, testing alternative acquisition weights and promising-class thresholds, and assessing performance across different functions.
+- **One objective direction for all functions.** Function 5's history includes values such as 128 and 476 while its best "minimised" value remains 0.11 from the initial data. This should be checked: if function 5 is really a maximisation problem, its queries are being pushed the wrong way.
+- **Boundary clustering.** Functions 4, 6 and 8 have many coordinates at exactly 0 or 1. This is either a genuine boundary optimum or a side effect of clipping in the gradient candidates.
+- **Few observations, many dimensions.** The CNN and cross-validation scores are noisy at this sample size, yet the CNN carries 25% of the weight and generates 30% of candidates.
+- **Shared GP length-scale** across dimensions assumes similar smoothness in every direction.
+- **`EXPECTED_OBSERVATIONS` in `config.py`** is a single value (19) although initial sample sizes differ per function (10 to 40), so the warning is only meaningful for some functions.
 
-The overall aim is to build a reproducible, interpretable, and computationally practical optimisation strategy that makes better decisions from limited observations.
+## 8. Future Development
+
+- Compare the full hybrid against the GP-only approach on past rounds, to test whether the CNN and SVM actually help.
+- Learn or adapt acquisition weights from how well each model predicted past queries, rather than fixing them by hand.
+- Allow a per-function objective direction.
+- Test alternative promising-class thresholds and exploration margins (`EI_XI`).
+- Version `config.py` alongside each round's results so every submission can be reproduced exactly.

@@ -1,13 +1,23 @@
 """Single place for the per-round knobs."""
 
-ROUND = 9
-EXPECTED_OBSERVATIONS = 18  # minimum expected per function this round
+ROUND = 10
+EXPECTED_OBSERVATIONS = 19  # minimum expected per function this round
 
 SEED = 42
 TUNING_SEED = 2026
 
 # False for minimisation; True for maximisation.
 MAXIMISE = False
+
+# Per-function overrides, e.g. {5: True}. Functions not listed use MAXIMISE.
+# Set these from the task definition, not from the query trends: the queries
+# are chosen to move in the assumed direction, so their trend cannot reveal it.
+MAXIMISE_BY_FUNCTION = {5: True}
+
+
+def is_maximised(function_id):
+    return MAXIMISE_BY_FUNCTION.get(function_id, MAXIMISE)
+
 
 # ------------------------------------------
 # Exploration vs exploitation ("decoding")
