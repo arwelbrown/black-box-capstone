@@ -8,6 +8,11 @@ The goal is to find high-performing inputs with as few evaluations as possible. 
 
 Eight unknown functions are optimised, with 2 to 8 input dimensions. One query per function is submitted each round, and the project is currently at **round 10**.
 
+### Documentation
+
+- [Datasheet](DATASHEET.md): what the data set contains, how it was collected, known gaps and appropriate uses.
+- [Model card](MODEL_CARD.md): the hybrid query-selection approach, how it evolved over ten rounds, its results, assumptions and limitations.
+
 ### Repository layout
 
 ```text
@@ -15,6 +20,8 @@ black-box-capstone/
 ├── initial_data/function_1 … function_8/   # initial_inputs.npy, initial_outputs.npy
 ├── history/function_N_history.csv          # one row per submitted query (iteration, x…, y)
 ├── results/round_N_queries.csv             # per-round queries plus the rationale for each
+├── DATASHEET.md                            # data set documentation
+├── MODEL_CARD.md                           # approach documentation
 ├── notebooks/bbo.ipynb
 ├── src/
 │   ├── main.py             # entry point: builds one query per function
