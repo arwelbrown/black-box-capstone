@@ -1,7 +1,7 @@
 """Single place for the per-round knobs."""
 
-ROUND = 10
-EXPECTED_OBSERVATIONS = 19  # minimum expected per function this round
+ROUND = 11
+EXPECTED_OBSERVATIONS = 20  # minimum expected per function this round
 
 SEED = 42
 TUNING_SEED = 2026
@@ -58,3 +58,34 @@ CNN_TUNING_EPOCHS = 150
 GRADIENT_FRACTION = 0.30
 GRADIENT_STEPS = 30
 GRADIENT_STEP_SIZE = 0.03
+
+# ------------------------------------------
+# Clustering lens (round 11 onwards)
+# ------------------------------------------
+# k-means with k chosen by silhouette score over this range.
+CLUSTER_K_RANGE = (2, 5)
+
+# Below this silhouette score the clusters are treated as unreliable and the
+# trust-region candidates are skipped.
+CLUSTER_MIN_SILHOUETTE = 0.30
+
+# Share of the candidate pool drawn from the best cluster's trust region
+# (taken from the uniform-random share).
+TRUST_REGION_FRACTION = 0.30
+
+# Trust-region half-width = multiplier x per-dimension std of the best cluster
+# (floored). The multiplier shrinks when the latest query improved the best
+# value and grows when it did not.
+TRUST_REGION_BASE = 1.0
+TRUST_REGION_SHRINK = 0.7
+TRUST_REGION_GROW = 1.3
+TRUST_REGION_MIN_MULT = 0.4
+TRUST_REGION_MAX_MULT = 2.0
+TRUST_REGION_MIN_HALF_WIDTH = 0.02
+
+# A best point that sits in a cluster this small is treated as a newly found
+# basin and sampled intensively (this does not depend on the silhouette gate:
+# a lone far-away best is evidence in itself).
+SMALL_CLUSTER_SIZE = 5
+NEW_BASIN_FRACTION = 0.50
+NEW_BASIN_HALF_WIDTH_MULT = 1.0

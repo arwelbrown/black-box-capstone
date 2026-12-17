@@ -5,6 +5,7 @@ import pandas as pd
 from scipy.spatial import cKDTree
 
 import acquisition
+import clustering
 import config
 import data
 import gaussian_process
@@ -62,6 +63,28 @@ def check_direction(function_id, maximise):
         )
 
 
+def describe_cluster(e):
+    """Cluster-terms reading of a chosen query."""
+    if "query_cluster" not in e:
+        return e.get("cluster_note", "no cluster info")
+
+    where = (
+        "in the best cluster"
+        if e["query_in_best_cluster"]
+        else f"in cluster {e['query_cluster']} (not the best one)"
+    )
+    basin = ", best point is a small new basin" if e["best_cluster_new_basin"] else ""
+    quality = "" if e["cluster_reliable"] else ", clusters weak"
+
+    return (
+        f"cluster view: {where} (n={e['query_cluster_size']}), "
+        f"{e['query_to_centroid']:.2f} from its centroid and "
+        f"{e['query_to_best_centroid']:.2f} from the best centroid, "
+        f"k={e['cluster_k']} silhouette {e['cluster_silhouette']:.2f}{basin}{quality}; "
+        f"candidate from {e['candidate_source']}"
+    )
+
+
 def describe_choice(e):
     """One-line plain-English reading of why the query was chosen."""
     drivers = sorted(
@@ -84,7 +107,7 @@ def describe_choice(e):
         f"{mode} (nearest past query {e['nearest_observation_distance']:.3f} away); "
         f"main drivers: {labels[drivers[0]]}, {labels[drivers[1]]}; "
         f"GP expects {e['gp_pred_mean']:.4g} ± {e['gp_pred_std']:.2g} "
-        f"vs best so far {e['best_observed']:.4g}"
+        f"vs best so far {e['best_observed']:.4g}; {describe_cluster(e)}"
     )
 
 
@@ -136,31 +159,45 @@ def propose_next(
         hidden_size=cnn_params[2],
     )
 
-    # Generate mixed candidate pool.
+    # Cluster lens: find the best point's cluster and draw extra candidates
+    # from its trust region (or a tight box if it is a newly found basin).
+    cluster_info = clustering.analyse(X, target, seed=seed)
+
+    cluster_cands, cluster_src = clustering.cluster_candidates(
+        cluster_info, X, target, n_candidates, rng
+    )
+
+    # Generate mixed candidate pool; the cluster share comes out of the
+    # uniform-random share so the pool size is unchanged.
     n_gradient = (
         int(n_candidates * _GRADIENT_FRACTION) if cnn_result[0] is not None else 0
     )
 
-    n_random = n_candidates - n_gradient
+    n_random = max(n_candidates - n_gradient - len(cluster_cands), 0)
 
     random_candidates = input_gradients.generate_candidates(n_random, X.shape[1], rng)
+
+    parts = [random_candidates, cluster_cands]
+    sources = [np.full(n_random, "random", dtype=object), cluster_src]
 
     if n_gradient > 0:
         gradient_candidates = input_gradients.generate_gradient_candidates(
             cnn_result, X, target, n_gradient, rng
         )
+        parts.append(gradient_candidates)
+        sources.append(np.full(len(gradient_candidates), "gradient", dtype=object))
 
-        candidates = np.vstack([random_candidates, gradient_candidates])
-
-    else:
-        candidates = random_candidates
+    candidates = np.vstack(parts)
+    sources = np.concatenate(sources)
 
     # Remove previously evaluated candidates.
     tree = cKDTree(X)
 
     distances, _ = tree.query(candidates, k=1)
 
-    candidates = candidates[distances > 1e-10]
+    keep = distances > 1e-10
+    candidates = candidates[keep]
+    sources = sources[keep]
 
     if len(candidates) == 0:
         raise RuntimeError("No candidates remain.")
@@ -230,7 +267,10 @@ def propose_next(
         "best_observed": float(y_best * (-1 if maximise else 1)),
         "nearest_observation_distance": nearest_distance,
         "candidates_scored": int(len(candidates)),
+        "candidate_source": str(sources[best_idx]),
     }
+
+    explanation.update(clustering.explain_point(cluster_info, X, chosen[0]))
 
     for name, weight, component in zip(names, weights, scores):
         explanation[f"{name}_weight"] = float(weight)
